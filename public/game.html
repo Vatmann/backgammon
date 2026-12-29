@@ -16,10 +16,10 @@
 <div id="status">Connecting...</div>
 <svg id="board" viewBox="0 0 800 460"></svg>
 <div id="dice"></div>
-<button id="roll" hidden>Roll dice</button>
-<button id="undo" hidden>Undo</button>
-<button id="end" hidden>End turn</button>
-<button id="copy">Copy invite link</button>
+<button id="roll" hidden>Хвърли зар</button>
+<button id="undo" hidden>Назад</button>
+<button id="end" hidden>Завърши ход</button>
+<button id="copy">Копирай линк</button>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const room = location.pathname.split('/').pop();
@@ -108,6 +108,7 @@ function draw() {
   if (g.blocked) s += ' - no legal move, passing';
   $('status').textContent = s;
   $('dice').innerHTML = g.dice.map(d => dieSvg(d.v, d.used)).join('');
+  $('copy').hidden = st.full;
   $('roll').hidden = !(st.full && !g.winner && g.turn === you && !g.rolled);
   $('undo').hidden = !st.canUndo;
   $('end').hidden = !st.canEnd;
