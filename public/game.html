@@ -14,7 +14,7 @@
 </head>
 <body>
 <div id="status">Connecting...</div>
-<svg id="board" viewBox="0 0 800 460"></svg>
+<svg id="board" viewBox="0 0 800 560"></svg>
 <div id="dice"></div>
 <button id="roll" hidden>Хвърли зар</button>
 <button id="undo" hidden>Назад</button>
@@ -47,7 +47,7 @@ $('copy').onclick = () => {
 
 // Black sees the board turned by 180 degrees
 const flipped = () => st.you === 'b';
-const at = (x, y) => flipped() ? [800 - x, 460 - y] : [x, y];
+const at = (x, y) => flipped() ? [800 - x, 560 - y] : [x, y];
 
 const colX = c => 40 + c * 50 + (c >= 6 ? 60 : 0);
 function pos(i) {
@@ -75,17 +75,17 @@ function draw() {
   const g = st.game, you = st.you;
   const targets = sel === null ? [] : st.legal.filter(m => m.from === sel).map(m => m.to);
   const ring = (from, color) => sel === from ? '#ff0' : (color === you && st.legal.some(m => m.from === from) ? '#3c3' : null);
-  let h = '<rect width="800" height="460" fill="#5b3a1e"/>';
-  h += box(340, 0, 60, 460, '#3a240f');
+  let h = '<rect width="800" height="560" fill="#5b3a1e"/>';
+  h += box(340, 0, 60, 560, '#3a240f');
   for (let i = 0; i < 24; i++) {
     const { x, top } = pos(i);
-    const y0 = top ? 20 : 440, y1 = top ? 220 : 240;
+    const y0 = top ? 20 : 540, y1 = top ? 270 : 290;
     const fill = targets.includes(i) ? '#3c3' : (i % 2 ? '#e8d3a8' : '#8b2e2e');
     const tri = [[x, y0], [x + 50, y0], [x + 25, y1]].map(p => at(...p).join(',')).join(' ');
     h += `<polygon data-p="${i}" points="${tri}" fill="${fill}"/>`;
     const n = g.pts[i], c = Math.abs(n), color = n > 0 ? 'w' : 'b', shown = Math.min(c, 5);
     for (let k = 0; k < shown; k++) {
-      const cy = top ? 42 + k * 40 : 418 - k * 40;
+      const cy = top ? 42 + k * 40 : 518 - k * 40;
       h += chk(x + 25, cy, color, `data-p="${i}"`, k === shown - 1 ? ring(i, color) : null);
     }
     if (c > 5) h += label(x + 25, top ? 202 : 258, c, '#f33');
@@ -94,9 +94,9 @@ function draw() {
   for (let k = 0; k < g.bar.w; k++) h += chk(370, 260 + k * 40, 'w', 'data-p="bar"', ring('bar', 'w'));
   for (let k = 0; k < g.bar.b; k++) h += chk(370, 200 - k * 40, 'b', 'data-p="bar"', ring('bar', 'b'));
   // off tray, always next to your home
-  h += box(745, 20, 50, 420, targets.includes('off') ? '#3c3' : '#3a240f', 'data-p="off"');
+  h += box(745, 20, 50, 520, targets.includes('off') ? '#3c3' : '#3a240f', 'data-p="off"');
   h += label(770, 120, 'B ' + g.off.b, '#fff');
-  h += label(770, 340, 'W ' + g.off.w, '#fff');
+  h += label(770, 440, 'W ' + g.off.w, '#fff');
   $('board').innerHTML = h;
 
   const names = { w: 'White', b: 'Black' };
