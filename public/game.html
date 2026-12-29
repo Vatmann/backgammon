@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backgammon</title>
+<style>
+  body { font-family: sans-serif; background: #222; color: #eee; text-align: center; margin: 0; padding: 10px; }
+  svg { width: 100%; max-width: 900px; height: auto; }
+  button { font-size: 16px; padding: 8px 14px; margin: 6px; }
+  #status { font-size: 20px; margin: 8px; }
+</style>
+</head>
+<body>
+<div id="status">Connecting...</div>
+<svg id="board" viewBox="0 0 800 460"></svg>
+<div id="dice"></div>
+<button id="copy">Copy invite link</button>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const room = location.pathname.split('/').pop();
+const token = localStorage.bgToken || (localStorage.bgToken = Math.random().toString(36).slice(2));
+const socket = io();
+let st = null, sel = null;
+
+socket.on('connect', () => socket.emit('join', { room, token }));
+socket.on('state', s => { st = s; sel = null; draw(); });
+document.getElementById('copy').onclick = () => {
+  navigator.clipboard.writeText(location.href);
+  document.getElementById('copy').textContent = 'Copied!';
+};
+
+const colX = c => 40 + c * 50 + (c >= 6 ? 60 : 0);
+function pos(i) {
+  return i >= 12 ? { x: colX(i - 12), top: true } : { x: colX(11 - i), top: false };
+}
+function chk(x, y, color, attr, selected) {
+  return `<circle ${attr} cx="${x}" cy="${y}" r="19" fill="${color === 'w' ? '#fff' : '#222'}" stroke="${selected ? '#ff0' : '#888'}" stroke-width="3"/>`;
+}
+
+function draw() {
+  const g = st.game, you = st.you;
+  const targets = sel === null ? [] : st.legal.filter(m => m.from === sel).map(m => m.to);
+  let h = '<rect width="800" height="460" fill="#5b3a1e"/>';
+  h += '<rect x="340" y="0" width="60" height="460" fill="#3a240f"/>';
+  for (let i = 0; i < 24; i++) {
+    const { x, top } = pos(i);
+    const y0 = top ? 20 : 440, y1 = top ? 220 : 240;
+    const fill = targets.includes(i) ? '#3c3' : (i % 2 ? '#e8d3a8' : '#8b2e2e');
+    h += `<polygon data-p="${i}" points="${x},${y0} ${x + 50},${y0} ${x + 25},${y1}" fill="${fill}"/>`;
+    const n = g.pts[i], c = Math.abs(n);
+    for (let k = 0; k < Math.min(c, 5); k++) {
+      const cy = top ? 42 + k * 40 : 418 - k * 40;
+      h += chk(x + 25, cy, n > 0 ? 'w' : 'b', `data-p="${i}"`, sel === i && k === Math.min(c, 5) - 1);
+    }
+    if (c > 5) {
+      const ty = top ? 42 + 4 * 40 + 5 : 418 - 4 * 40 + 5;
+      h += `<text x="${x + 25}" y="${ty}" text-anchor="middle" font-size="16" fill="#f33" pointer-events="none">${c}</text>`;
+    }
+  }
+  // bar
+  for (let k = 0; k < g.bar.w; k++) h += chk(370, 260 + k * 40, 'w', 'data-p="bar"', sel === 'bar');
+  for (let k = 0; k < g.bar.b; k++) h += chk(370, 200 - k * 40, 'b', 'data-p="bar"', sel === 'bar');
+  // off tray
+  h += `<rect data-p="off" x="745" y="20" width="50" height="420" fill="${targets.includes('off') ? '#3c3' : '#3a240f'}"/>`;
+  h += `<text x="770" y="120" text-anchor="middle" fill="#fff" font-size="18" pointer-events="none">B ${g.off.b}</text>`;
+  h += `<text x="770" y="360" text-anchor="middle" fill="#fff" font-size="18" pointer-events="none">W ${g.off.w}</text>`;
+  document.getElementById('board').innerHTML = h;
+
+  const names = { w: 'White', b: 'Black' };
+  let s;
+  if (!st.full) s = 'Waiting for the other player. Send them the link.';
+  else if (g.winner) s = (g.winner === you ? 'You win!' : names[g.winner] + ' wins.');
+  else if (!you) s = 'Spectating. ' + names[g.turn] + ' to move.';
+  else s = (g.turn === you ? 'Your turn' : "Opponent's turn") + ' (you are ' + names[you] + ')';
+  document.getElementById('status').textContent = s;
+  document.getElementById('dice').textContent = g.dice.length ? 'Dice left: ' + g.dice.join(', ') : '';
+}
+
+document.getElementById('board').onclick = e => {
+  const p = e.target.dataset && e.target.dataset.p;
+  if (p === undefined || !st || st.game.winner || st.game.turn !== st.you) return;
+  const v = (p === 'bar' || p === 'off') ? p : +p;
+  if (sel !== null) {
+    const m = st.legal.find(m => m.from === sel && m.to === v);
+    if (m) { socket.emit('move', m); return; }
+  }
+  sel = st.legal.some(m => m.from === v) ? v : null;
+  draw();
+};
+</script>
+</body>
+</html>
