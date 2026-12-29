@@ -6,86 +6,117 @@
 <title>Backgammon</title>
 <style>
   body { font-family: sans-serif; background: #222; color: #eee; text-align: center; margin: 0; padding: 10px; }
-  svg { width: 100%; max-width: 900px; height: auto; }
+  #board { width: 100%; max-width: 900px; height: auto; }
   button { font-size: 16px; padding: 8px 14px; margin: 6px; }
   #status { font-size: 20px; margin: 8px; }
+  #dice { min-height: 56px; display: flex; gap: 10px; justify-content: center; align-items: center; }
 </style>
 </head>
 <body>
 <div id="status">Connecting...</div>
 <svg id="board" viewBox="0 0 800 460"></svg>
 <div id="dice"></div>
+<button id="roll" hidden>Roll dice</button>
 <button id="copy">Copy invite link</button>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const room = location.pathname.split('/').pop();
 const token = localStorage.bgToken || (localStorage.bgToken = Math.random().toString(36).slice(2));
 const socket = io();
-let st = null, sel = null;
+const $ = id => document.getElementById(id);
+let st = null, sel = null, moved = null;
 
 socket.on('connect', () => socket.emit('join', { room, token }));
-socket.on('state', s => { st = s; sel = null; draw(); });
-document.getElementById('copy').onclick = () => {
+socket.on('state', s => {
+  st = s;
+  // keep the checker you just moved selected, if it can move again
+  sel = moved !== null && s.legal.some(m => m.from === moved) ? moved : null;
+  moved = null;
+  draw();
+});
+$('roll').onclick = () => { $('roll').hidden = true; socket.emit('roll'); };
+$('copy').onclick = () => {
+  if (!navigator.clipboard) return prompt('Copy this link', location.href); // plain http
   navigator.clipboard.writeText(location.href);
-  document.getElementById('copy').textContent = 'Copied!';
+  $('copy').textContent = 'Copied!';
 };
+
+// Black sees the board turned by 180 degrees
+const flipped = () => st.you === 'b';
+const at = (x, y) => flipped() ? [800 - x, 460 - y] : [x, y];
 
 const colX = c => 40 + c * 50 + (c >= 6 ? 60 : 0);
 function pos(i) {
   return i >= 12 ? { x: colX(i - 12), top: true } : { x: colX(11 - i), top: false };
 }
-function chk(x, y, color, attr, selected) {
-  return `<circle ${attr} cx="${x}" cy="${y}" r="19" fill="${color === 'w' ? '#fff' : '#222'}" stroke="${selected ? '#ff0' : '#888'}" stroke-width="3"/>`;
+function chk(x, y, color, attr, ring) {
+  const [cx, cy] = at(x, y);
+  return `<circle ${attr} cx="${cx}" cy="${cy}" r="19" fill="${color === 'w' ? '#fff' : '#111'}" stroke="${ring || '#888'}" stroke-width="3"/>`;
+}
+function box(x, y, w, h, fill, attr = '') {
+  const rx = flipped() ? 800 - x - w : x;
+  return `<rect ${attr} x="${rx}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+}
+function label(x, y, text, color) {
+  const [tx, ty] = at(x, y);
+  return `<text x="${tx}" y="${ty + 6}" text-anchor="middle" font-size="17" fill="${color}" pointer-events="none">${text}</text>`;
+}
+function dieSvg(v, used) {
+  const P = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const pips = P[v].map(n => `<circle cx="${12 + (n % 3) * 12}" cy="${12 + Math.floor(n / 3) * 12}" r="4.5" fill="#222"/>`).join('');
+  return `<svg width="48" height="48" viewBox="0 0 48 48" opacity="${used ? 0.4 : 1}"><rect width="48" height="48" rx="9" fill="${used ? '#888' : '#fff'}"/>${pips}</svg>`;
 }
 
 function draw() {
   const g = st.game, you = st.you;
   const targets = sel === null ? [] : st.legal.filter(m => m.from === sel).map(m => m.to);
+  const ring = (from, color) => sel === from ? '#ff0' : (color === you && st.legal.some(m => m.from === from) ? '#3c3' : null);
   let h = '<rect width="800" height="460" fill="#5b3a1e"/>';
-  h += '<rect x="340" y="0" width="60" height="460" fill="#3a240f"/>';
+  h += box(340, 0, 60, 460, '#3a240f');
   for (let i = 0; i < 24; i++) {
     const { x, top } = pos(i);
     const y0 = top ? 20 : 440, y1 = top ? 220 : 240;
     const fill = targets.includes(i) ? '#3c3' : (i % 2 ? '#e8d3a8' : '#8b2e2e');
-    h += `<polygon data-p="${i}" points="${x},${y0} ${x + 50},${y0} ${x + 25},${y1}" fill="${fill}"/>`;
-    const n = g.pts[i], c = Math.abs(n);
-    for (let k = 0; k < Math.min(c, 5); k++) {
+    const tri = [[x, y0], [x + 50, y0], [x + 25, y1]].map(p => at(...p).join(',')).join(' ');
+    h += `<polygon data-p="${i}" points="${tri}" fill="${fill}"/>`;
+    const n = g.pts[i], c = Math.abs(n), color = n > 0 ? 'w' : 'b', shown = Math.min(c, 5);
+    for (let k = 0; k < shown; k++) {
       const cy = top ? 42 + k * 40 : 418 - k * 40;
-      h += chk(x + 25, cy, n > 0 ? 'w' : 'b', `data-p="${i}"`, sel === i && k === Math.min(c, 5) - 1);
+      h += chk(x + 25, cy, color, `data-p="${i}"`, k === shown - 1 ? ring(i, color) : null);
     }
-    if (c > 5) {
-      const ty = top ? 42 + 4 * 40 + 5 : 418 - 4 * 40 + 5;
-      h += `<text x="${x + 25}" y="${ty}" text-anchor="middle" font-size="16" fill="#f33" pointer-events="none">${c}</text>`;
-    }
+    if (c > 5) h += label(x + 25, top ? 202 : 258, c, '#f33');
   }
   // bar
-  for (let k = 0; k < g.bar.w; k++) h += chk(370, 260 + k * 40, 'w', 'data-p="bar"', sel === 'bar');
-  for (let k = 0; k < g.bar.b; k++) h += chk(370, 200 - k * 40, 'b', 'data-p="bar"', sel === 'bar');
-  // off tray
-  h += `<rect data-p="off" x="745" y="20" width="50" height="420" fill="${targets.includes('off') ? '#3c3' : '#3a240f'}"/>`;
-  h += `<text x="770" y="120" text-anchor="middle" fill="#fff" font-size="18" pointer-events="none">B ${g.off.b}</text>`;
-  h += `<text x="770" y="360" text-anchor="middle" fill="#fff" font-size="18" pointer-events="none">W ${g.off.w}</text>`;
-  document.getElementById('board').innerHTML = h;
+  for (let k = 0; k < g.bar.w; k++) h += chk(370, 260 + k * 40, 'w', 'data-p="bar"', ring('bar', 'w'));
+  for (let k = 0; k < g.bar.b; k++) h += chk(370, 200 - k * 40, 'b', 'data-p="bar"', ring('bar', 'b'));
+  // off tray, always next to your home
+  h += box(745, 20, 50, 420, targets.includes('off') ? '#3c3' : '#3a240f', 'data-p="off"');
+  h += label(770, 120, 'B ' + g.off.b, '#fff');
+  h += label(770, 340, 'W ' + g.off.w, '#fff');
+  $('board').innerHTML = h;
 
   const names = { w: 'White', b: 'Black' };
   let s;
   if (!st.full) s = 'Waiting for the other player. Send them the link.';
   else if (g.winner) s = (g.winner === you ? 'You win!' : names[g.winner] + ' wins.');
-  else if (!you) s = 'Spectating. ' + names[g.turn] + ' to move.';
+  else if (!you) s = 'Spectating. ' + names[g.turn] + ' to play.';
   else s = (g.turn === you ? 'Your turn' : "Opponent's turn") + ' (you are ' + names[you] + ')';
-  document.getElementById('status').textContent = s;
-  document.getElementById('dice').textContent = g.dice.length ? 'Dice left: ' + g.dice.join(', ') : '';
+  if (g.blocked) s += ' - no legal move, passing';
+  $('status').textContent = s;
+  $('dice').innerHTML = g.dice.map(d => dieSvg(d.v, d.used)).join('');
+  $('roll').hidden = !(st.full && !g.winner && g.turn === you && !g.rolled);
 }
 
-document.getElementById('board').onclick = e => {
+$('board').onclick = e => {
   const p = e.target.dataset && e.target.dataset.p;
   if (p === undefined || !st || st.game.winner || st.game.turn !== st.you) return;
   const v = (p === 'bar' || p === 'off') ? p : +p;
-  if (sel !== null) {
-    const m = st.legal.find(m => m.from === sel && m.to === v);
-    if (m) { socket.emit('move', m); return; }
+  if (sel !== null && st.legal.some(m => m.from === sel && m.to === v)) {
+    moved = v === 'off' ? sel : v; // after bearing off, stay on the same point
+    socket.emit('move', { from: sel, to: v });
+    return;
   }
-  sel = st.legal.some(m => m.from === v) ? v : null;
+  sel = v !== sel && st.legal.some(m => m.from === v) ? v : null;
   draw();
 };
 </script>
