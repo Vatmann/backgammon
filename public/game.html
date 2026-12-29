@@ -17,6 +17,8 @@
 <svg id="board" viewBox="0 0 800 460"></svg>
 <div id="dice"></div>
 <button id="roll" hidden>Roll dice</button>
+<button id="undo" hidden>Undo</button>
+<button id="end" hidden>End turn</button>
 <button id="copy">Copy invite link</button>
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -35,6 +37,8 @@ socket.on('state', s => {
   draw();
 });
 $('roll').onclick = () => { $('roll').hidden = true; socket.emit('roll'); };
+$('undo').onclick = () => { moved = null; socket.emit('undo'); };
+$('end').onclick = () => { $('end').hidden = true; socket.emit('end'); };
 $('copy').onclick = () => {
   if (!navigator.clipboard) return prompt('Copy this link', location.href); // plain http
   navigator.clipboard.writeText(location.href);
@@ -105,6 +109,8 @@ function draw() {
   $('status').textContent = s;
   $('dice').innerHTML = g.dice.map(d => dieSvg(d.v, d.used)).join('');
   $('roll').hidden = !(st.full && !g.winner && g.turn === you && !g.rolled);
+  $('undo').hidden = !st.canUndo;
+  $('end').hidden = !st.canEnd;
 }
 
 $('board').onclick = e => {

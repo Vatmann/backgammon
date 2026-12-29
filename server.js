@@ -106,6 +106,8 @@ function broadcast(id) {
       game: r.game,
       you,
       full: !!(r.players.w && r.players.b),
+      canUndo: mine && !r.game.winner && !!r.history?.length,
+      canEnd: mine && r.game.rolled && !r.game.blocked && !r.game.winner && legalMoves(r.game, you).length === 0,
       legal: mine ? allPaths(r.game, you).map(m => ({ from: m.from, to: m.to })) : []
     });
   }
@@ -115,7 +117,6 @@ function broadcast(id) {
 function checkTurn(id) {
   const g = rooms[id].game;
   if (g.winner || legalMoves(g, g.turn).length > 0) return;
-  if (g.dice.every(d => d.used)) { endTurn(g); return; }
   g.blocked = true;
   setTimeout(() => { endTurn(g); broadcast(id); }, 2500);
 }
@@ -145,6 +146,7 @@ io.on('connection', socket => {
     const b = crypto.randomInt(1, 7);
     r.game.dice = (a === b ? [a, a, a, a] : [a, b]).map(v => ({ v, used: false }));
     r.game.rolled = true;
+    r.history = [];
     checkTurn(room);
     broadcast(room);
   });
@@ -155,8 +157,26 @@ io.on('connection', socket => {
     if (!r || !r.started || !msg || color !== r.game.turn) return;
     const path = allPaths(r.game, color).find(x => x.from === msg.from && x.to === msg.to);
     if (!path) return;
+    r.history.push(structuredClone(r.game));
     for (const m of path.steps) step(r.game, color, m);
-    checkTurn(room);
+    broadcast(room);
+  });
+
+  socket.on('undo', () => {
+    const { room, color } = socket.data || {};
+    const r = rooms[room];
+    if (!r || color !== r.game.turn || r.game.winner || !r.history?.length) return;
+    r.game = r.history.pop();
+    broadcast(room);
+  });
+
+  socket.on('end', () => {
+    const { room, color } = socket.data || {};
+    const r = rooms[room];
+    if (!r || color !== r.game.turn || !r.game.rolled || r.game.blocked || r.game.winner) return;
+    if (legalMoves(r.game, color).length > 0) return;
+    endTurn(r.game);
+    r.history = [];
     broadcast(room);
   });
 
